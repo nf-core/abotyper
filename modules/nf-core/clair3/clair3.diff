@@ -3,15 +3,16 @@ Changes in component 'nf-core/clair3'
 Changes in 'clair3/main.nf':
 --- modules/nf-core/clair3/main.nf
 +++ modules/nf-core/clair3/main.nf
-@@ -14,6 +14,7 @@
-     tuple val(meta), path(bam), path(bai), val(packaged_model), path(user_model), val(platform)
+@@ -11,7 +11,7 @@
+         : 'community.wave.seqera.io/library/clair3:2.0.5--af64dfa2c8f0b388'}"
+ 
+     input:
+-    tuple val(meta), path(bam), path(bai), val(packaged_model), path(user_model), val(platform)
++    tuple val(meta), path(bam), path(bai), path(bed), val(packaged_model), path(user_model), val(platform)
      tuple val(meta2), path(reference)
      tuple val(meta3), path(index)
-+    path(bed)
  
-     output:
-     tuple val(meta), path("${prefix}merge_output.vcf.gz"),            emit: vcf
-@@ -35,6 +36,7 @@
+@@ -35,6 +35,7 @@
      // bioconda clair3 bundles its models next to run_clair3.sh, wherever the environment is installed
      def model = user_model ? "${user_model}" : "\$(dirname \$(command -v run_clair3.sh))/models/${packaged_model}"
      def args = task.ext.args ?: ''
@@ -19,7 +20,7 @@ Changes in 'clair3/main.nf':
      prefix = task.ext.prefix ?: "${meta.id}"
      """
      run_clair3.sh \\
-@@ -44,6 +46,7 @@
+@@ -44,6 +45,7 @@
          --output=. \\
          --platform=${platform} \\
          --model_path=${model} \\
@@ -31,57 +32,189 @@ Changes in 'clair3/main.nf':
 Changes in 'clair3/meta.yml':
 --- modules/nf-core/clair3/meta.yml
 +++ modules/nf-core/clair3/meta.yml
-@@ -72,6 +72,11 @@
-         description: reference index file
-         pattern: "*.fai"
+@@ -39,6 +39,11 @@
+         type: file
+         description: BAM index file
+         pattern: "*.bai"
++        ontologies: []
++    - bed:
++        type: file
++        description: Optional BED file of regions to call (passed to --bed_fn); use [] for none
++        pattern: "*.bed"
          ontologies: []
-+  - bed:
-+      type: file
-+      description: Optional BED file of regions to call (passed to --bed_fn); use [] for none
-+      pattern: "*.bed"
-+      ontologies: []
- output:
-   vcf:
-     - - meta:
+     - packaged_model:
+         type: string
 
-'modules/nf-core/clair3/tests/nextflow.config' is unchanged
+'modules/nf-core/clair3/.conda-lock/linux_amd64-bd-af64dfa2c8f0b388_1.txt' is unchanged
+'modules/nf-core/clair3/.conda-lock/linux_arm64-bd-d716697d8603446d_1.txt' is unchanged
 Changes in 'clair3/tests/main.nf.test':
 --- modules/nf-core/clair3/tests/main.nf.test
 +++ modules/nf-core/clair3/tests/main.nf.test
-@@ -41,6 +41,7 @@
-                     [ id: 'test'],
-                     file(params.modules_testdata_base_path + 'genomics/sarscov2/genome/genome.fasta.fai', checkIfExists: true),
-                 ]
-+                input[3] = []
-                 """
-             }
+@@ -30,6 +30,7 @@
+                     file(params.modules_testdata_base_path + 'genomics/sarscov2/illumina/bam/test.paired_end.sorted.bam', checkIfExists: true),
+                     file(params.modules_testdata_base_path + 'genomics/sarscov2/illumina/bam/test.paired_end.sorted.bam.bai', checkIfExists: true),
+                     [],
++                    [],
+                     file('${model}'),
+                 ])
+                 .combine(channel.of(['hifi']))
+@@ -48,21 +49,7 @@
+         then {
+             assertAll(
+                 { assert process.success },
+-                { assert snapshot(
+-                    process.out.vcf.collect {
+-                        [file(it[1]).name, path(it[1]).vcf.summary]
+-                    },
+-                    process.out.tbi.collect { file(it[1]).name },
+-                    process.out.phased_vcf.collect {
+-                        [file(it[1]).name, path(it[1]).vcf.summary]
+-                    },
+-                    process.out.phased_tbi.collect { file(it[1]).name },
+-                    process.out.gvcf.collect {
+-                        [file(it[1]).name, path(it[1]).vcf.summary]
+-                    },
+-                    process.out.gtbi.collect { file(it[1]).name },
+-                    process.out.findAll { key, val -> key.startsWith('versions') })
+-                    .match()}
++                { assert snapshot(sanitizeOutput(process.out, variantsMD5Keys: ["vcf", "phased_vcf"], unstableKeys: ["tbi", "phased_tbi", "gvcf", "gtbi"])).match() }
+             )
          }
-@@ -99,6 +100,7 @@
-                     [ id: 'test'],
-                     file(params.modules_testdata_base_path + '/genomics/sarscov2/genome/genome.fasta.fai', checkIfExists: true),
-                 ]
-+                input[3] = []
-                 """
-             }
+ 
+@@ -87,6 +74,7 @@
+                     [ id:'test' ], // meta map
+                     file(params.modules_testdata_base_path + 'genomics/sarscov2/illumina/bam/test.paired_end.sorted.bam', checkIfExists: true),
+                     file(params.modules_testdata_base_path + 'genomics/sarscov2/illumina/bam/test.paired_end.sorted.bam.bai', checkIfExists: true),
++                    [],
+                     'hifi_revio',
+                     [],
+                     'hifi',
+@@ -106,21 +94,45 @@
+         then {
+             assertAll(
+                 { assert process.success },
+-                { assert snapshot(
+-                    process.out.vcf.collect {
+-                        [file(it[1]).name, path(it[1]).vcf.summary]
+-                    },
+-                    process.out.tbi.collect { file(it[1]).name },
+-                    process.out.phased_vcf.collect {
+-                        [file(it[1]).name, path(it[1]).vcf.summary]
+-                    },
+-                    process.out.phased_tbi.collect { file(it[1]).name },
+-                    process.out.gvcf.collect {
+-                        [file(it[1]).name, path(it[1]).vcf.summary]
+-                    },
+-                    process.out.gtbi.collect { file(it[1]).name },
+-                    process.out.findAll { key, val -> key.startsWith('versions') })
+-                    .match()}
++                { assert snapshot(sanitizeOutput(process.out, variantsMD5Keys: ["vcf", "phased_vcf"], unstableKeys: ["tbi", "phased_tbi", "gvcf", "gtbi"])).match() }
++            )
++        }
++
++    }
++
++    test("sarscov2 - bam - packaged_model - bed") {
++
++        when {
++            params {
++                args = "--include_all_ctgs"
++            }
++            process {
++                """
++                input[0] = channel.of([
++                    [ id:'test' ], // meta map
++                    file(params.modules_testdata_base_path + 'genomics/sarscov2/illumina/bam/test.paired_end.sorted.bam', checkIfExists: true),
++                    file(params.modules_testdata_base_path + 'genomics/sarscov2/illumina/bam/test.paired_end.sorted.bam.bai', checkIfExists: true),
++                    file(params.modules_testdata_base_path + 'genomics/sarscov2/genome/bed/baits.bed', checkIfExists: true),
++                    'hifi_revio',
++                    [],
++                    'hifi',
++                ])
++                input[1] = [
++                    [ id:'test'],
++                    file(params.modules_testdata_base_path + '/genomics/sarscov2/genome/genome.fasta', checkIfExists: true),
++                ]
++                input[2] = [
++                    [ id: 'test'],
++                    file(params.modules_testdata_base_path + '/genomics/sarscov2/genome/genome.fasta.fai', checkIfExists: true),
++                ]
++                """
++            }
++        }
++
++        then {
++            assertAll(
++                { assert process.success },
++                { assert snapshot(sanitizeOutput(process.out, variantsMD5Keys: ["vcf", "phased_vcf"], unstableKeys: ["tbi", "phased_tbi", "gvcf", "gtbi"])).match() }
+             )
          }
-@@ -157,6 +159,7 @@
-                     [ id: 'test'],
-                     file(params.modules_testdata_base_path + 'genomics/sarscov2/genome/genome.fasta.fai', checkIfExists: true),
-                 ]
-+                input[3] = []
-                 """
-             }
+ 
+@@ -145,6 +157,7 @@
+                     [ id:'test' ], // meta map
+                     file(params.modules_testdata_base_path + 'genomics/sarscov2/illumina/bam/test.paired_end.sorted.bam', checkIfExists: true),
+                     file(params.modules_testdata_base_path + 'genomics/sarscov2/illumina/bam/test.paired_end.sorted.bam.bai', checkIfExists: true),
++                    [],
+                     ['hifi_revio'],
+                     file('${model}'),
+                 ])
+@@ -189,6 +202,7 @@
+                     file(params.modules_testdata_base_path + 'genomics/sarscov2/illumina/bam/test.paired_end.sorted.bam', checkIfExists: true),
+                     file(params.modules_testdata_base_path + 'genomics/sarscov2/illumina/bam/test.paired_end.sorted.bam.bai', checkIfExists: true),
+                     [],
++                    [],
+                     file('${model}'),
+                 ])
+                 .combine(channel.of(['hifi']))
+@@ -207,21 +221,7 @@
+         then {
+             assertAll(
+                 { assert process.success },
+-                { assert snapshot(
+-                    process.out.vcf.collect {
+-                        [file(it[1]).name, path(it[1]).vcf.summary]
+-                    },
+-                    process.out.tbi.collect { file(it[1]).name },
+-                    process.out.phased_vcf.collect {
+-                        [file(it[1]).name, path(it[1]).vcf.summary]
+-                    },
+-                    process.out.phased_tbi.collect { file(it[1]).name },
+-                    process.out.gvcf.collect {
+-                        [file(it[1]).name, path(it[1]).vcf.summary]
+-                    },
+-                    process.out.gtbi.collect { file(it[1]).name },
+-                    process.out.findAll { key, val -> key.startsWith('versions') })
+-                    .match()}
++                { assert snapshot(sanitizeOutput(process.out, variantsMD5Keys: ["vcf", "phased_vcf"], unstableKeys: ["tbi", "phased_tbi", "gvcf", "gtbi"])).match() }
+             )
          }
-@@ -253,6 +256,7 @@
-                     [ id: 'test'],
-                     file(params.modules_testdata_base_path + '/genomics/sarscov2/genome/genome.fasta.fai', checkIfExists: true),
-                 ]
-+                input[3] = []
-                 """
-             }
+ 
+@@ -243,6 +243,7 @@
+                     file(params.modules_testdata_base_path + 'genomics/sarscov2/illumina/bam/test.paired_end.sorted.bam.bai', checkIfExists: true),
+                     [],
+                     [],
++                    [],
+                 ])
+                 .combine(channel.of(['hifi']))
+                 input[1] = [
+@@ -260,15 +261,7 @@
+         then {
+             assertAll(
+                 { assert process.success },
+-                { assert snapshot(
+-                        process.out.vcf,
+-                        process.out.tbi,
+-                        process.out.phased_vcf,
+-                        process.out.phased_tbi,
+-                        process.out.gvcf,
+-                        process.out.gtbi,
+-                        process.out.findAll { key, val -> key.startsWith('versions') })
+-                        .match()}
++                { assert snapshot(sanitizeOutput(process.out, unstableKeys: ["tbi", "phased_tbi", "gtbi"])).match() }
+             )
          }
+ 
 
 'modules/nf-core/clair3/tests/main.nf.test.snap' is unchanged
-'modules/nf-core/clair3/.conda-lock/linux_amd64-bd-af64dfa2c8f0b388_1.txt' is unchanged
-'modules/nf-core/clair3/.conda-lock/linux_arm64-bd-d716697d8603446d_1.txt' is unchanged
+'modules/nf-core/clair3/tests/nextflow.config' is unchanged
 ************************************************************
