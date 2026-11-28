@@ -27,9 +27,8 @@
                     },
                     "clair3": {
                         "branch": "master",
-                        "git_sha": "ab771f1da1b7c3b4fde356f82ed20d01c95fd1c5",
-                        "installed_by": ["modules"],
-                        "patch": "modules/nf-core/clair3/clair3.diff"
+                        "git_sha": "26158711fff073dc363a93d192962119b5dec21e",
+                        "installed_by": ["modules"]
                     },
                     "minimap2/align": {
                         "branch": "master",

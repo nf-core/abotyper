@@ -25,7 +25,7 @@ workflow VARIANTS_QUANTIFICATION {
     ch_fai     // channel: [ val(meta1), path(fai)   ]
     clair3_model // map: url (download), else path (channel of a model folder), else packaged (model name)
     panel_file // path: variant panel (--abo_panel), or [] for the panel bundled with abotyper-core
-    region_bed // path: BED of the region Clair3 calls in (abo_clair3_region.bed), or [] for none
+    region_bed // channel: BED of the region Clair3 calls in (abo_clair3_region.bed), or [] for none
 
     main:
 
@@ -57,15 +57,16 @@ workflow VARIANTS_QUANTIFICATION {
     //
     ch_clair3_input = ch_bam_bai
         .combine(ch_model)
+        // wrapped so that "no BED" ([]) still adds one element to the tuple
+        .combine(region_bed.map { bed -> [bed] })
         // The model folder stays a Path: turning it into a string drops the s3:// / gs:// / az:// scheme,
         // so the model could not be staged when the work directory is in cloud storage.
-        .map { meta, bam, bai, packaged_model, model_dir -> [meta, bam, bai, packaged_model, model_dir, "ont"] }
+        .map { meta, bam, bai, packaged_model, model_dir, bed -> [meta, bam, bai, bed, packaged_model, model_dir, "ont"] }
 
     CLAIR3(
         ch_clair3_input,
         ch_fasta.map { meta1, fasta -> [meta1, fasta] }.first(), // convert to value channel
         ch_fai.map { meta1, fai -> [meta1, fai] }.first(), // convert to value channel
-        region_bed,
     )
 
     // CLAIR3 runs with errorStrategy 'ignore': say so at run time when a sample gets no gVCF.
