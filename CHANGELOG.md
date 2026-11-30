@@ -3,7 +3,13 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## v1.0.0 - [unreleased]
+## v1.1.0dev - [unreleased]
+
+### `Fixed`
+
+- The AWS full-test launch config loads `nf-schema@2.7.3` next to `nf-slack`, so the plugin version is no longer dropped (nf-core/tools#4487) ([#86](https://github.com/nf-core/abotyper/pull/86)).
+
+## v1.0.0 - [2026-11-30]
 
 Initial release of nf-core/abotyper, created with the [nf-core](https://nf-co.re/) template.
 
